@@ -6,7 +6,7 @@ The Herd (animals) try to splat the Hands (farmhands) before the clock runs out.
 ## Where things are
 
 - `src/config.js` holds every number that changes how the game feels (speeds, launcher strength, prices, round and fuse lengths, difficulty).
-- `src/world.js` holds the maps (Sunnyside Farm and Applewood Mill). Both are built from one shared kit of walls and props; each map is a `layout...()` function listing what goes where, plus the places computer players know about.
+- `src/world.js` holds the maps (Sunnyside Farm, Applewood Mill and KLCC Park). Both are built from one shared kit of walls and props; each map is a `layout...()` function listing what goes where, plus the places computer players know about.
 - `src/characters.js` builds the animals, farmhands, launchers and the Stink-Pumpkin.
 - `src/bot.js` is the thinking for computer players.
 - `src/main.js` runs the match: rounds, shop, coins, the pumpkin, half-time.

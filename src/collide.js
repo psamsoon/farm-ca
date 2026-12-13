@@ -6,11 +6,16 @@ export function overlaps(px, py, pz, r, h, b) {
 }
 
 // Moves p by v*dt one axis at a time, sliding along anything solid. Returns true if standing on something.
-export function moveAndCollide(p, v, dt, r, h, boxes) {
+export function moveAndCollide(p, v, dt, r, h, boxes, ground) {
   let onGround = false;
   const n = boxes.length;
+  // terrain: the ground can rise and fall. Too steep to walk, it acts like a wall.
+  const steep = (x, z) => ground && ground.slopeAt && ground.slopeAt(x, z) > 0.95;
+  const floor = (x, z) => (ground && ground.heightAt ? ground.heightAt(x, z) : 0);
 
+  const bx = p.x, bz = p.z;
   p.x += v.x * dt;
+  if (steep(p.x, p.z) && floor(p.x, p.z) > p.y) p.x = bx;
   for (let i = 0; i < n; i++) {
     const b = boxes[i];
     if (overlaps(p.x, p.y, p.z, r, h, b)) {
@@ -20,6 +25,7 @@ export function moveAndCollide(p, v, dt, r, h, boxes) {
     }
   }
   p.z += v.z * dt;
+  if (steep(p.x, p.z) && floor(p.x, p.z) > p.y) p.z = bz;
   for (let i = 0; i < n; i++) {
     const b = boxes[i];
     if (overlaps(p.x, p.y, p.z, r, h, b)) {
@@ -36,7 +42,8 @@ export function moveAndCollide(p, v, dt, r, h, boxes) {
       v.y = 0;
     }
   }
-  if (p.y <= 0) { p.y = 0; if (v.y < 0) v.y = 0; onGround = true; }
+  const gy = floor(p.x, p.z);
+  if (p.y <= gy) { p.y = gy; if (v.y < 0) v.y = 0; onGround = true; }
   return onGround;
 }
 

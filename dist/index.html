@@ -267,6 +267,7 @@ kbd { font-family: var(--body); font-weight: 800; font-size: 12px; background: #
           <div class="seg" id="maps" role="radiogroup" aria-label="Choose the map">
             <button id="map-farm" data-map="farm" role="radio" aria-checked="true">Sunnyside Farm</button>
             <button id="map-mill" data-map="mill" role="radio" aria-checked="false">Applewood Mill</button>
+            <button id="map-klcc" data-map="klcc" role="radio" aria-checked="false">KLCC Park</button>
           </div>
         </div>
         <div class="pick">
@@ -786,10 +787,14 @@ kbd { font-family: var(--body); font-weight: 800; font-size: 12px; background: #
   function overlaps(px, py, pz, r, h, b) {
     return px + r > b.x1 && px - r < b.x2 && pz + r > b.z1 && pz - r < b.z2 && py < b.y2 && py + h > b.y1;
   }
-  function moveAndCollide(p, v, dt, r, h, boxes) {
+  function moveAndCollide(p, v, dt, r, h, boxes, ground) {
     let onGround = false;
     const n = boxes.length;
+    const steep = (x, z) => ground && ground.slopeAt && ground.slopeAt(x, z) > 0.95;
+    const floor = (x, z) => ground && ground.heightAt ? ground.heightAt(x, z) : 0;
+    const bx = p.x, bz = p.z;
     p.x += v.x * dt;
+    if (steep(p.x, p.z) && floor(p.x, p.z) > p.y) p.x = bx;
     for (let i = 0; i < n; i++) {
       const b = boxes[i];
       if (overlaps(p.x, p.y, p.z, r, h, b)) {
@@ -799,6 +804,7 @@ kbd { font-family: var(--body); font-weight: 800; font-size: 12px; background: #
       }
     }
     p.z += v.z * dt;
+    if (steep(p.x, p.z) && floor(p.x, p.z) > p.y) p.z = bz;
     for (let i = 0; i < n; i++) {
       const b = boxes[i];
       if (overlaps(p.x, p.y, p.z, r, h, b)) {
@@ -820,8 +826,9 @@ kbd { font-family: var(--body); font-weight: 800; font-size: 12px; background: #
         v.y = 0;
       }
     }
-    if (p.y <= 0) {
-      p.y = 0;
+    const gy = floor(p.x, p.z);
+    if (p.y <= gy) {
+      p.y = gy;
       if (v.y < 0) v.y = 0;
       onGround = true;
     }
@@ -1262,7 +1269,8 @@ kbd { font-family: var(--body); font-weight: 800; font-size: 12px; background: #
   };
   var MAPS = {
     farm: { id: "farm", name: "Sunnyside Farm", blurb: "A barn, a veggie garden and a cornfield to hide in." },
-    mill: { id: "mill", name: "Applewood Mill", blurb: "A cider mill, a market square and a creek with three bridges." }
+    mill: { id: "mill", name: "Applewood Mill", blurb: "A cider mill, a market square and a creek with three bridges." },
+    klcc: { id: "klcc", name: "KLCC Park", blurb: "A city park: a singing lake, a playground and the Twin Towers over the mall." }
   };
   var THEMES = {
     farm: {
@@ -1290,6 +1298,21 @@ kbd { font-family: var(--body); font-weight: 800; font-size: 12px; background: #
       sun: [16766106, 0.8, [-42, 44, 28]],
       specks: ["#e8862e", "#d9463e", "#f2c84b", "#b5652a"],
       mill: [62, -50]
+    },
+    klcc: {
+      trees: [[4168774, 5747797], [3115583, 4892748]],
+      hedge: [4165434, 5613642],
+      grass: 16777215,
+      outer: 9228131,
+      hills: [8176730, 10146926],
+      sky: ["#2f8fe0", "#7fc4f2", "#e2f4ff"],
+      fog: 15332863,
+      hemi: [15398655, 14673608, 0.85],
+      sun: [16774102, 0.78, [46, 62, 24]],
+      specks: ["#ffffff", "#ffd54a", "#ff8fb4", "#c9f0a0"],
+      mill: null,
+      pave: "tiles",
+      path: "#c06a4f"
     }
   };
   function buildWorld(scene, mapId = "farm") {
@@ -2002,7 +2025,371 @@ kbd { font-family: var(--body); font-weight: 800; font-size: 12px; background: #
         sites: { A: { x: -27, z: -15, r: 3.4 }, B: { x: 25, z: -13, r: 3.4 } }
       };
     }
-    const L = (mapId === "mill" ? layoutMill : layoutFarm)();
+    function palm(x, z, s = 1, collide = true) {
+      if (collide) solid(x - 0.32, 0, z - 0.32, x + 0.32, 5.4 * s, z + 0.32);
+      add(root, cylGeo(0.15 * s, 0.27 * s, 5 * s, 8), 11045470, x, 2.5 * s, z);
+      add(root, cylGeo(0.3 * s, 0.42 * s, 0.55 * s, 8), 9072455, x, 5.05 * s, z);
+      for (let i = 0; i < 9; i++) {
+        const a = i / 9 * 6.283 + 0.35, droop = 1.62 + i % 2 * 0.22;
+        add(
+          root,
+          coneGeo(0.46 * s, 3.1 * s, 4),
+          i % 2 ? 4168518 : 6012242,
+          x + Math.cos(a) * 1.15 * s,
+          5.05 * s,
+          z + Math.sin(a) * 1.15 * s,
+          { r: [droop, a, 0], s: [1, 1, 0.22], cast: false }
+        );
+      }
+      for (let i = 0; i < 3; i++) add(root, sphereLoGeo(), 8018484, x + Math.cos(i * 2.1) * 0.3 * s, 4.85 * s, z + Math.sin(i * 2.1) * 0.3 * s, { s: 0.16 * s, cast: false });
+    }
+    function lamp(x, z, h = 4.4) {
+      solid(x - 0.15, 0, z - 0.15, x + 0.15, h, z + 0.15);
+      add(root, cylGeo(0.08, 0.14, h, 8), 3753791, x, h / 2, z);
+      add(root, sphereLoGeo(), 16774870, x, h + 0.2, z, { s: 0.27, cast: false });
+      add(root, coneGeo(0.34, 0.24, 8), 3753791, x, h + 0.42, z);
+    }
+    function bench(x, z, turned = false) {
+      const w = turned ? 0.66 : 2, d = turned ? 2 : 0.66;
+      solid(x - w / 2, 0, z - d / 2, x + w / 2, 0.8, z + d / 2);
+      const along = turned ? "z" : "x";
+      for (let i = 0; i < 3; i++) {
+        const o = (i - 1) * 0.19;
+        deco(turned ? 0.15 : 1.9, 0.09, turned ? 1.9 : 0.15, i % 2 ? 12158034 : 13079395, turned ? x + o : x, 0.46, turned ? z : z + o, 0.03);
+      }
+      deco(turned ? 0.12 : 1.9, 0.42, turned ? 1.9 : 0.12, 12158034, turned ? x - 0.24 : x, 0.72, turned ? z : z - 0.24, 0.04);
+      for (const s of [-1, 1]) {
+        if (turned) deco(0.5, 0.46, 0.1, 3753791, x, 0.23, z + s * 0.8, 0.03);
+        else deco(0.1, 0.46, 0.5, 3753791, x + s * 0.8, 0.23, z, 0.03);
+      }
+    }
+    function pergola(cx, cz, w = 9, d = 6) {
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const x = cx + sx * (w / 2), z = cz + sz * (d / 2);
+        solid(x - 0.18, 0, z - 0.18, x + 0.18, 3.1, z + 0.18);
+        deco(0.36, 3.1, 0.36, 14208438, x, 1.55, z, 0.06);
+      }
+      for (let i = 0; i < 5; i++) {
+        const x = cx - w / 2 + i / 4 * w;
+        deco(0.3, 0.22, d + 1, 14208438, x, 3.2, cz, 0.05);
+      }
+      for (const sz of [-1, 1]) deco(w + 1, 0.24, 0.3, 13089956, cx, 3.34, cz + sz * (d / 2), 0.05);
+      for (let i = 0; i < 7; i++) {
+        const x = cx - w / 2 + rand(0.4, w - 0.4), z = cz + rand(-d / 2 + 0.3, d / 2 - 0.3);
+        bushes.push({ x, y: 3.5, z, sx: rand(0.7, 1.2), sy: rand(0.3, 0.5), sz: rand(0.7, 1.2), c: TH.hedge[i % 2] });
+      }
+      bench(cx - 2.4, cz + d / 2 - 0.9);
+      bench(cx + 2.4, cz + d / 2 - 0.9);
+    }
+    function kiosk(x, z, colr) {
+      block(x - 1.7, z - 1.1, x + 1.7, z + 1.1, 1.15, texMat("wood"), 0.08);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) deco(0.12, 2.4, 0.12, 7297854, x + sx * 1.8, 1.2, z + sz * 1.2, 0.04);
+      deco(4.4, 0.18, 3, colr, x, 2.5, z, 0.06);
+      deco(4.2, 0.2, 0.2, C.trim, x, 2.34, z + 1.5, 0.05);
+      for (let i = 0; i < 4; i++) add(root, cylGeo(0.12, 0.14, 0.3, 8), [14828602, 15910987, 5809500, 4165593][i % 4], x - 1.1 + i * 0.72, 1.3, z, { s: 1, cast: false });
+    }
+    function playTower(x, z, h = 2.6, colr = 14828602) {
+      solid(x - 0.9, 0, z - 0.9, x + 0.9, h, z + 0.9);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) deco(0.16, h, 0.16, 15910987, x + sx * 0.85, h / 2, z + sz * 0.85, 0.04);
+      deco(2.1, 0.16, 2.1, colr, x, h, z, 0.06);
+      add(root, coneGeo(1.6, 1.1, 4), 4165593, x, h + 0.6, z, { r: [0, Math.PI / 4, 0] });
+      deco(0.9, 0.9, 0.1, 10475250, x, h + 0.9, z + 0.75, 0.04, { cast: false });
+    }
+    function slide(x, z, dir = 1, colr = 15903035) {
+      const g2 = group(root, x, 0, z);
+      add(g2, rboxGeo(0.9, 0.16, 3.2, 0.06), colr, 0, 1.35, dir * 1.5, { r: [dir * 0.42, 0, 0] });
+      for (const s of [-1, 1]) add(g2, rboxGeo(0.1, 0.5, 3.2, 0.05), 14828602, s * 0.5, 1.55, dir * 1.5, { r: [dir * 0.42, 0, 0], cast: false });
+    }
+    function swings(x, z) {
+      for (const s of [-1, 1]) deco(0.18, 2.6, 0.18, 14828602, x + s * 2.2, 1.3, z, 0.05);
+      deco(4.6, 0.16, 0.16, 14828602, x, 2.6, z, 0.05);
+      for (const s of [-1, 1]) {
+        deco(0.06, 1.5, 0.06, 7297854, x + s * 1.2 - 0.35, 1.85, z, 0.02, { cast: false });
+        deco(0.06, 1.5, 0.06, 7297854, x + s * 1.2 + 0.35, 1.85, z, 0.02, { cast: false });
+        deco(0.9, 0.1, 0.4, 4165593, x + s * 1.2, 1.1, z, 0.03);
+      }
+    }
+    function pool(x, z, w = 10, d = 6) {
+      deco(w + 1.2, 0.5, d + 1.2, 10475250, x, 0.25, z, 0.12);
+      add(root, rboxGeo(w, 0.1, d, 0.04), 3120836, x, 0.52, z, { cast: false });
+      for (let i = 0; i < 5; i++) add(root, cylGeo(0.12, 0.12, 0.5, 8), 14676991, x - w / 2 + 1.2 + i * (w - 2.4) / 4, 0.8, z - d / 2 + 0.9, { cast: false });
+    }
+    function cascade(cx, cz, steps = 5) {
+      for (let i = 0; i < steps; i++) {
+        const w = 9 - i * 0.5, z = cz + i * 1.7, y = 0.5 - i * 0.1;
+        block(cx - w / 2, z - 0.85, cx + w / 2, z + 0.85, Math.max(0.2, y), texMat("stone"), 0.08);
+        deco(w - 0.5, 0.06, 1.3, 6605042, cx, y + 0.02, z, 0.02, { cast: false });
+      }
+    }
+    function sculpture(x, z) {
+      solid(x - 1.1, 0, z - 0.8, x + 1.1, 1.2, z + 0.8);
+      deco(2.6, 0.5, 1.6, 14209732, x, 0.25, z, 0.1);
+      add(root, torusGeo(1.5, 0.34, Math.PI * 0.95), 15986920, x, 1.9, z, { r: [0, 0.5, 0.2], cast: true });
+      add(root, sphereLoGeo(), 15986920, x - 1.35, 1.3, z + 0.5, { s: [0.7, 0.55, 0.55] });
+      add(root, coneGeo(0.3, 0.9, 5), 15986920, x + 1.4, 3, z - 0.3, { r: [0, 0, -0.6] });
+    }
+    function mosque(cx, cz, w = 12, d = 9) {
+      block(cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, 5.2, C.house, 0.12);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) deco(0.6, 5.3, 0.6, C.trim, cx + sx * w / 2, 2.65, cz + sz * d / 2, 0.08);
+      deco(w + 0.5, 0.3, d + 0.5, C.trim, cx, 5.3, cz, 0.08);
+      deco(w + 0.2, 0.2, d + 0.2, 14275266, cx, 5.42, cz, 0.08, { cast: false });
+      for (const sx of [-1, 1]) deco(0.9, 0.5, d * 0.7, C.trim, cx + sx * (w / 2 - 0.5), 5.6, cz, 0.06, { cast: false });
+      add(root, sphereLoGeo(), 3112847, cx, 5.3, cz, { s: [w * 0.34, 1.9, d * 0.36] });
+      add(root, cylGeo(0.28, 0.4, 1.1, 10), C.trim, cx, 7.7, cz);
+      for (const z of [cz - 1.6, cz, cz + 1.6]) deco(1.5, 2.4, 0.12, 9425128, cx, 2.2, cz + d / 2 + 0.02, 0.05, { cast: false });
+      deco(w - 1.5, 0.14, 1.6, C.trim, cx, 3.7, cz + d / 2 + 0.7, 0.06);
+      for (const sx of [-1, 1]) deco(0.22, 3.6, 1.7, C.trim, cx + sx * (w / 2 - 1.2), 1.8, cz + d / 2 + 0.7, 0.05);
+      const mx = cx - w / 2 - 1.6, mz = cz - 1;
+      solid(mx - 0.9, 0, mz - 0.9, mx + 0.9, 13, mz + 0.9);
+      add(root, rboxGeo(1.8, 1.4, 1.8, 0.1), C.house, mx, 0.7, mz);
+      add(root, cylGeo(0.62, 0.72, 9.4, 12), C.house, mx, 6.2, mz);
+      add(root, cylGeo(1.05, 0.9, 0.3, 12), C.trim, mx, 11, mz);
+      add(root, cylGeo(0.5, 0.62, 1.8, 12), C.house, mx, 12, mz);
+      add(root, coneGeo(0.72, 1.9, 12), 3112847, mx, 13.8, mz);
+    }
+    function tower(x, z, w, d, h, body2, glass, crown) {
+      const g3 = group(root, x, 0, z);
+      add(g3, rboxGeo(w, h, d, 0.3), body2, 0, h / 2, 0, { cast: false, receive: false });
+      const bands = Math.max(4, Math.round(h / 2.6));
+      for (let i = 1; i < bands; i++) add(g3, rboxGeo(w + 0.16, h / bands * 0.5, d + 0.16, 0.05), glass, 0, i / bands * h, 0, { cast: false, receive: false });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(g3, rboxGeo(0.9, h * 0.98, 0.9, 0.08), crown, sx * (w / 2 - 0.1), h * 0.49, sz * (d / 2 - 0.1), { cast: false, receive: false });
+      add(g3, rboxGeo(w * 0.9, 1.2, d * 0.9, 0.1), crown, 0, h + 0.6, 0, { cast: false, receive: false });
+      add(g3, rboxGeo(w * 0.5, 2.2, d * 0.5, 0.1), body2, 0, h + 2, 0, { cast: false, receive: false });
+      return g3;
+    }
+    function twinTower(x, z, h = 58) {
+      const g4 = group(root, x, 0, z);
+      const tiers = [[4, 0.5], [3.3, 0.27], [2.5, 0.14], [1.7, 0.06]];
+      let y = 0;
+      for (const [r, f] of tiers) {
+        const hh = h * f;
+        add(g4, cylGeo(r * 0.94, r, hh, 16), 11123915, 0, y + hh / 2, 0, { cast: false, receive: false });
+        for (let i = 0; i < 20; i++) {
+          const a = i / 20 * 6.283;
+          add(g4, rboxGeo(0.17, hh * 0.97, 0.17, 0.03), 15923195, Math.cos(a) * r, y + hh / 2, Math.sin(a) * r, { cast: false, receive: false });
+        }
+        for (let k = 1; k < 6; k++) add(g4, cylGeo(r * 1.02, r * 1.02, 0.16, 16), 8361896, 0, y + k / 6 * hh, 0, { cast: false, receive: false });
+        add(g4, cylGeo(r * 1.1, r * 1.1, 0.6, 16), 15266038, 0, y + 0.3, 0, { cast: false, receive: false });
+        y += hh;
+      }
+      add(g4, coneGeo(0.75, h * 0.14, 8), 15660280, 0, y + h * 0.07, 0, { cast: false, receive: false });
+      add(g4, cylGeo(0.1, 0.1, h * 0.1, 6), 14147300, 0, y + h * 0.15, 0, { cast: false, receive: false });
+      return g4;
+    }
+    function skybridge(x1, x2, y, z) {
+      deco(x2 - x1, 1.1, 1.6, 13227743, (x1 + x2) / 2, y, z, 0.06, { cast: false });
+      deco(x2 - x1, 0.7, 1.4, 10467016, (x1 + x2) / 2, y + 1.4, z, 0.06, { cast: false });
+      for (let x = x1; x < x2; x += 2.2) deco(0.16, 2.4, 1.9, 14213866, x, y + 0.7, z, 0.04, { cast: false });
+    }
+    function layoutKLCC() {
+      hedge(-41, -41, 41, -40, 3.4);
+      hedge(-41, 40, 41, 41, 3.4);
+      hedge(-41, -40, -40, 40, 3.4);
+      hedge(40, -40, 41, 40, 3.4);
+      block(-36, -39.6, -6, -34.2, 6.2, C.house, 0.12);
+      block(6, -39.6, 36, -34.2, 6.2, C.house, 0.12);
+      block(-6, -39.6, 6, -35.4, 6.2, C.house, 0.12);
+      deco(73, 0.42, 5.8, C.trim, 0, 6.35, -36.9, 0.1);
+      deco(72, 0.16, 4.6, 12169892, 0, 6.62, -36.9, 0.08, { cast: false });
+      for (let x = -32; x <= 32; x += 8) deco(4.6, 0.24, 2.4, 10475250, x, 6.78, -37.6, 0.06, { cast: false });
+      for (let x = -28; x <= 28; x += 14) deco(2.2, 0.7, 1.4, 9410464, x, 7, -35.4, 0.06, { cast: false });
+      for (const [x1, x2] of [[-35.6, -6.4], [6.4, 35.6]]) {
+        deco(x2 - x1, 3.4, 0.16, 10475250, (x1 + x2) / 2, 2.6, -34.12, 0.04, { cast: false });
+        for (let x = x1 + 1.2; x < x2; x += 2.4) deco(0.22, 3.4, 0.2, C.trim, x, 2.6, -34.1, 0.03, { cast: false });
+        deco(x2 - x1, 0.28, 0.5, C.trim, (x1 + x2) / 2, 4.45, -34.08, 0.04, { cast: false });
+      }
+      deco(12.6, 4.8, 0.5, C.trim, 0, 2.4, -35.3, 0.06);
+      deco(11.2, 4.2, 0.16, 9425128, 0, 2.2, -35, 0.04, { cast: false });
+      deco(14.4, 0.6, 3.8, C.trim, 0, 5, -33.5, 0.1);
+      for (const x of [-7, 7]) deco(0.38, 5, 0.38, C.trim, x, 2.5, -31.9, 0.06);
+      deco(3.2, 2.8, 0.16, 10181180, 0, 1.4, -34.9, 0.05);
+      const mallTex = canvasTexture(512, 128, (g) => {
+        g.fillStyle = "#3d1f5c";
+        g.fillRect(0, 0, 512, 128);
+        g.fillStyle = "#ffffff";
+        g.font = "900 62px Arial, sans-serif";
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText("SURIA KLCC", 268, 70);
+        g.strokeStyle = "#c9a6e8";
+        g.lineWidth = 7;
+        g.beginPath();
+        g.arc(40, 64, 18, 0.6, 5.4);
+        g.stroke();
+      });
+      owned.push(mallTex);
+      const mallSign = new T3.Mesh(new T3.PlaneGeometry(9.5, 2.4), new T3.MeshBasicMaterial({ map: mallTex }));
+      mallSign.position.set(0, 6.1, -35.05);
+      root.add(mallSign);
+      for (const x of [-15, 15]) {
+        block(x - 2.6, -28.4, x + 2.6, -27.2, 0.95, texMat("stone"), 0.08);
+        deco(5.2, 0.14, 1.1, 8017212, x, 1, -27.8, 0.04, { cast: false });
+        for (let i = 0; i < 5; i++) add(root, sphereLoGeo(), [5809500, 5218114][i % 2], x - 2 + i, 1.2, -27.8 + rand(-0.2, 0.2), { s: [0.55, 0.42, 0.5], cast: false });
+      }
+      for (const x of [-32, -24, -16, -8, 8, 16, 24, 32]) palm(x, -31.9, rand(0.9, 1.1), false);
+      twinTower(-26, -84, 58);
+      twinTower(2, -84, 58);
+      skybridge(-22, -2, 24, -84);
+      tower(46, -86, 13, 13, 44, 9413556, 6258066, 14410986);
+      tower(70, -58, 11, 11, 46, 8360870, 5468287, 14410986);
+      tower(-62, -84, 15, 13, 40, 13352872, 9414324, 15262420);
+      tower(80, -22, 13, 11, 24, 11577498, 7309204, 14999250);
+      tower(-76, -52, 13, 13, 42, 9742520, 5994634, 14674158);
+      tower(62, 44, 12, 12, 32, 11056318, 6455183, 14739694);
+      tower(-80, 30, 11, 11, 34, 12562072, 9083558, 15261906);
+      tower(-80, 52, 11, 11, 34, 12562072, 9083558, 15261906);
+      deco(34, 9, 14, 14275266, 36, 4.5, 68, 0.3, { cast: false });
+      deco(35, 0.6, 15, 12169890, 36, 9.2, 68, 0.2, { cast: false });
+      for (const [x, z] of [[-24, -14.4], [-13, -14.6], [-2, -14.4], [-24.4, -7], [-1.6, -7], [-24, 0.4], [-13, 0.6], [-2, 0.4]]) {
+        add(root, sphereLoGeo(), 13222578, x, 0.18, z, { s: [1, 0.45, 0.9], cast: false });
+      }
+      bridge(-18.4, -16.2, -15.2, 1.2);
+      bridge(-9.4, -7.2, -15.2, 1.2);
+      const jets = [];
+      for (let i = 0; i < 7; i++) {
+        const jx = -13 + (i - 3) * 2.6, jz = -7;
+        add(root, cylGeo(0.5, 0.62, 0.4, 12), 14209732, jx, 0.2, jz, { cast: false });
+        const jet = add(root, cylGeo(0.13, 0.3, 1, 8), 14086911, jx, 1.4, jz, { cast: false, receive: false });
+        jet.userData.keep = true;
+        const spray = add(root, sphereLoGeo(), 15268351, jx, 3, jz, { s: [0.3, 0.17, 0.3], cast: false, receive: false });
+        spray.userData.keep = true;
+        jets.push({ jet, spray, ph: i * 0.9 });
+      }
+      animated.push((t) => {
+        for (const j of jets) {
+          const k = 0.55 + 0.45 * Math.sin(t * 1.5 + j.ph);
+          j.jet.scale.y = 2.2 * k;
+          j.jet.position.y = 0.2 + 1.1 * k;
+          j.spray.position.y = 0.4 + 2.2 * k;
+          j.spray.scale.set(0.28 * k + 0.12, 0.15, 0.28 * k + 0.12);
+        }
+      });
+      block(-31, -29.6, -21, -23.4, 0.7, texMat("stone"), 0.1);
+      deco(10.4, 0.14, 6.6, 14209732, -26, 0.77, -26.5, 0.06, { cast: false });
+      deco(10.2, 4.4, 0.5, 4926066, -26, 2.9, -29.3, 0.06);
+      deco(10.6, 0.5, 1.8, C.trim, -26, 5.2, -28.6, 0.06);
+      for (const x of [-30.4, -21.6]) deco(0.4, 5, 0.4, C.trim, x, 2.5, -28.4, 0.06);
+      for (let i = 0; i < 4; i++) add(root, sphereLoGeo(), 16773312, -29 + i * 2, 4.6, -27.7, { s: 0.18, cast: false });
+      deco(7, 2.6, 0.3, 3095370, -26, 1.6, -29, 0.04, { cast: false });
+      deco(6.4, 1.9, 0.12, 9425128, -26, 1.7, -28.82, 0.03, { cast: false });
+      for (const x of [-30, -26, -22]) add(root, cylGeo(0.22, 0.22, 0.5, 8), 3753791, x, 0.95, -24, { cast: false });
+      sign(-26, -21.6, "A", "#e2443a");
+      pergola(24, -25.5, 9, 6);
+      deco(11.5, 0.14, 8.5, 13617078, 24, 0.07, -25.5, 0.2, { cast: false });
+      kiosk(31.5, -21, 4165593);
+      sign(24, -19.8, "B", "#3f8fd9");
+      mosque(29, -4, 12, 9);
+      deco(3.4, 0.2, 3, 13617078, 29, 0.1, 3.2, 0.1, { cast: false });
+      for (const x of [24.5, 33.5]) palm(x, 3, 0.85);
+      deco(10.5, 0.09, 8, 13197391, -14, 0.05, 16, 0.5, { cast: false });
+      deco(7, 0.11, 5, 15251531, -14, 0.07, 16, 0.4, { cast: false });
+      playTower(-16.5, 14.2, 2.6, 14828602);
+      playTower(-11.2, 17.6, 2.2, 4165593);
+      slide(-16.5, 16.2, 1, 15903035);
+      slide(-11.2, 15.2, -1, 5809500);
+      swings(-14, 20);
+      for (const [x, z, c] of [[-18.6, 18.6, 4165593], [-18.6, 14.4, 5809500], [-9.4, 19.6, 14828602]]) {
+        add(root, cylGeo(0.12, 0.12, 0.62, 8), 10134445, x, 0.31, z);
+        add(root, sphereLoGeo(), c, x, 0.74, z, { s: [0.42, 0.3, 0.5] });
+      }
+      pool(-26, 16, 10, 6);
+      for (const [x, z] of [[-32, 12.4], [-20, 12.4], [-32, 19.6], [-20, 19.6]]) bench(x, z, false);
+      cascade(13, 22, 5);
+      sculpture(-18, 4);
+      for (const [x, z] of [[-32, -28.6], [32, -28.6], [0, -22], [-34, -16], [6, -16], [-34, 2], [6, 2], [34, 2], [-34, 20], [0, 24], [34, 8], [-14, 34], [16, 34], [24, -18], [-22, -20]]) lamp(x, z);
+      for (const [x, z, t] of [[-30, -15.6, true], [-3, -15.6, true], [-8, 4.4, false], [-16, 5.2, false], [16, -14.6, true], [10, -14.6, true], [18, -29.6, false], [-33.6, 8, true], [30, 30, false], [-14, 28.6, false]]) bench(x, z, t);
+      for (const [x, z, s] of [[-28, 4.6, 0.95], [-28.4, -18.4, 1], [2.4, -18.2, 0.95], [2.6, 4.4, 0.9], [12, 8.6, 1], [26, 10, 0.95], [-34, 30, 1.05], [34, 30, 1], [-34, -26, 0.95], [34, -26, 0.9], [-12, 30, 0.9], [20, 34, 0.95]]) palm(x, z, s);
+      for (const [x, z, s] of [[-35, 24, 1.1], [35, 24, 1.05], [-35, -22, 1], [35, -20, 1], [-16, 34, 1], [8, 34, 1], [-34, -4, 1], [34, 14, 1], [-6, 28, 1.05], [30, 18, 1]]) tree(x, z, s);
+      for (const [x, z, w, d] of [[-8, -18.4, 4.5, 1.6], [10, -18.4, 4, 1.6], [-4, 4.4, 5, 1.6], [12, 4.4, 4, 1.6], [-14, -30, 5, 1.6], [12, -30, 5, 1.6]]) {
+        deco(w, 0.26, d, 9071176, x, 0.13, z, 0.06);
+        for (let i = 0; i < 8; i++) add(root, sphereLoGeo(), [14828602, 15910987, 16744368, 16777215][i % 4], x + rand(-w / 2 + 0.3, w / 2 - 0.3), 0.32, z + rand(-d / 2 + 0.2, d / 2 - 0.2), { s: 0.15, cast: false });
+      }
+      barrel(-33.6, 10.2, 1);
+      barrel(12, 2.4, 1);
+      barrel(-8.6, -20.2, 1);
+      barrel(26, -30.6, 1);
+      kiosk(-33, -13, 14828602);
+      const pt = (x, z) => ({ x, z });
+      return {
+        corn: [],
+        lanes: [
+          [[-34, -30], [34, -30], [34, 34], [-34, 34], [-34, -30]],
+          [[8, 34], [8, 26], [8, -4], [8, -29]],
+          [[-34, 4], [-27, 2], [-24, 0]],
+          [[-34, -8], [-27, -8], [-25, -6]],
+          [[8, 2], [-1, 2]],
+          [[8, -20], [-1, -19]],
+          [[34, -14], [26, -14], [18, -12], [8, -12]],
+          [[34, 10], [24, 10], [12, 8], [8, 8]],
+          [[-26, -30], [-26, -26]],
+          [[24, -30], [24, -26]],
+          [[-34, 16], [-29, 16]],
+          [[8, 24], [10, 24]],
+          [[-10, 15], [-14, 15], [-24, 15]],
+          [[-34, 34], [-24, 30], [-14, 24], [-6, 21]]
+        ],
+        soil: [[-19.5, 11.5, 11, 8.5, 2.5]],
+        paved: [
+          [-36, -34.2, 72, 5.6, 1],
+          [-31, -30, 10, 7, 1.5],
+          [19, -30, 11, 7, 1.5],
+          [-27, -17.4, 26, 3, 1],
+          [-27, 0.6, 26, 3, 1],
+          [-28, -14.4, 3, 15, 1],
+          [-1.4, -14.4, 3, 15, 1],
+          [-30.5, 11.5, 11, 10, 2],
+          [7, 19.5, 12, 12, 2],
+          [-35.5, 3, 8, 8, 3.5],
+          [9, 3, 8, 8, 3.5],
+          [22, 26, 9, 9, 4]
+        ],
+        floors: [],
+        creeks: [],
+        lakes: [{ x: -13, z: -7, rx: 11.5, rz: 7.5 }],
+        // layered ground: a long ridge across the middle hides each spawn from the other, with lower
+        // mounds either side so the park rolls rather than lying flat
+        hills: [
+          { x: 2, z: 14, rx: 10, rz: 9.5, h: 4.2 },
+          { x: -16, z: 24, rx: 8, rz: 6, h: 2.2 },
+          { x: 20, z: 24, rx: 8, rz: 6, h: 2.2 },
+          { x: 26, z: 2, rx: 8, rz: 5, h: 1.6 }
+        ],
+        slowZones: [{ x1: -24.2, z1: -14.2, x2: -1.8, z2: 0.2, f: 0.55 }],
+        cluck: null,
+        points: {
+          A: pt(-26, -25.5),
+          B: pt(24, -25.5),
+          MID: pt(8, -12),
+          YARD: pt(0, -20),
+          HERD: pt(0, 32),
+          HANDS: pt(0, -31),
+          N_W: pt(-26, -30),
+          N_E: pt(24, -30),
+          SPINE: pt(8, 6),
+          LAKE_S: pt(-13, 2),
+          LAKE_N: pt(-13, -18),
+          LAKE_W: pt(-26, -7),
+          EAST: pt(30, -12),
+          PLAY: pt(-2, 15),
+          POOL: pt(-26, 16),
+          CASCADE: pt(12, 24),
+          SW: pt(-30, 28),
+          SE: pt(30, 28)
+        },
+        routes: {
+          A: [["N_W", "A"], ["SPINE", "LAKE_S", "LAKE_W", "A"], ["SW", "PLAY", "LAKE_S", "A"]],
+          B: [["N_E", "B"], ["SPINE", "EAST", "B"], ["SE", "CASCADE", "SPINE", "B"]]
+        },
+        holds: {
+          A: [{ x: -31, z: -28, lx: -26, lz: -20 }, { x: -21, z: -29, lx: -26, lz: -20 }, { x: -26, z: -20.5, lx: -26, lz: -30 }, { x: -20.5, z: -24.5, lx: -8, lz: -24 }, { x: -31.5, z: -22.5, lx: -20, lz: -26 }],
+          B: [{ x: 19, z: -28, lx: 24, lz: -20 }, { x: 29, z: -28, lx: 24, lz: -20 }, { x: 24, z: -20.2, lx: 24, lz: -30 }, { x: 18, z: -23, lx: 8, lz: -23 }, { x: 30.5, z: -23.5, lx: 24, lz: -30 }],
+          MID: [{ x: 10, z: -16, lx: 8, lz: -4 }, { x: 2, z: -18, lx: 8, lz: -30 }, { x: 14, z: -8, lx: 8, lz: -20 }]
+        },
+        sites: { A: { x: -26, z: -25.5, r: 3.4 }, B: { x: 24, z: -25.5, r: 3.4 } }
+      };
+    }
+    const LAYOUTS = { farm: layoutFarm, mill: layoutMill, klcc: layoutKLCC };
+    const L = (LAYOUTS[mapId] || layoutFarm)();
     const bushMesh = new T3.InstancedMesh(sphereLoGeo(), new T3.MeshLambertMaterial({ color: 16777215 }), bushes.length);
     const dummy = new T3.Object3D(), col = new T3.Color();
     bushes.forEach((b, i) => {
@@ -2078,6 +2465,24 @@ kbd { font-family: var(--body); font-weight: 800; font-size: 12px; background: #
       corn.receiveShadow = true;
       root.add(corn);
     }
+    const hills = L.hills || [];
+    const bump = (b, x, z) => {
+      const dx = (x - b.x) / b.rx, dz = (z - b.z) / b.rz, d2 = dx * dx + dz * dz;
+      if (d2 >= 1) return 0;
+      const k = Math.cos(Math.sqrt(d2) * Math.PI / 2);
+      return b.h * k * k;
+    };
+    const heightAt = (x, z) => {
+      let h = 0;
+      for (const b of hills) h += bump(b, x, z);
+      return h;
+    };
+    const slopeAt = (x, z) => {
+      const e = 0.7;
+      const gx = (heightAt(x + e, z) - heightAt(x - e, z)) / (2 * e);
+      const gz = (heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e);
+      return Math.hypot(gx, gz);
+    };
     const P1 = (v, S) => (v + 48) * (S / 96);
     const maskTex = canvasTexture(1024, 1024, (g, S) => {
       const P = (v) => P1(v, S), m2p = S / 96;
@@ -2147,6 +2552,30 @@ kbd { font-family: var(--body); font-weight: 800; font-size: 12px; background: #
             g.lineTo(P(x + 0.3), P(z + 0.08));
             g.stroke();
           }
+        }
+      }
+      for (const lk of L.lakes || []) {
+        const lx = P(lk.x), lz = P(lk.z), lrx = lk.rx * m2p, lrz = lk.rz * m2p;
+        g.beginPath();
+        g.ellipse(lx, lz, lrx + 0.9 * m2p, lrz + 0.9 * m2p, 0, 0, 7);
+        g.fillStyle = "#ddd6c4";
+        g.fill();
+        g.beginPath();
+        g.ellipse(lx, lz, lrx, lrz, 0, 0, 7);
+        g.fillStyle = "#5fc4ef";
+        g.fill();
+        g.beginPath();
+        g.ellipse(lx, lz, lrx * 0.62, lrz * 0.62, 0, 0, 7);
+        g.fillStyle = "#79d2f4";
+        g.fill();
+        g.strokeStyle = "rgba(255,255,255,0.5)";
+        g.lineWidth = 2.5;
+        for (let i = 0; i < 46; i++) {
+          const a = rand(6.28), rr = Math.sqrt(rand(1)), x = lk.x + Math.cos(a) * lk.rx * 0.86 * rr, z = lk.z + Math.sin(a) * lk.rz * 0.86 * rr;
+          g.beginPath();
+          g.moveTo(P(x - 0.45), P(z));
+          g.quadraticCurveTo(P(x), P(z + 0.16), P(x + 0.45), P(z));
+          g.stroke();
         }
       }
       for (const [x1, z1, x2, z2] of L.floors) {
@@ -2221,11 +2650,59 @@ kbd { font-family: var(--body); font-weight: 800; font-size: 12px; background: #
     loadTexture("soil", (t) => take(t, () => {
       uni.soilMap.value = t;
     }));
-    if (L.paved.length) loadTexture("stone", (t) => take(t, () => {
+    if (TH.pave === "tiles") {
+      const t = canvasTexture(256, 256, (g, S) => {
+        g.fillStyle = "#ded7c8";
+        g.fillRect(0, 0, S, S);
+        g.strokeStyle = "#c2b9a6";
+        g.lineWidth = 4;
+        for (let i = 0; i <= 4; i++) {
+          const p = i / 4 * S;
+          g.beginPath();
+          g.moveTo(p, 0);
+          g.lineTo(p, S);
+          g.stroke();
+          g.beginPath();
+          g.moveTo(0, p);
+          g.lineTo(S, p);
+          g.stroke();
+        }
+        for (let i = 0; i < 40; i++) {
+          g.fillStyle = ["#e6e0d2", "#d5cdbd", "#eae4d6"][i % 3];
+          g.fillRect(rand(S), rand(S), 10, 10);
+        }
+      });
+      t.wrapS = t.wrapT = T3.RepeatWrapping;
+      t.repeat.set(0.45, 0.45);
+      owned.push(t);
+      uni.paveMap.value = t;
+    } else if (L.paved.length) loadTexture("stone", (t) => take(t, () => {
       uni.paveMap.value = t;
     }));
-    const ground = new T3.Mesh(new T3.PlaneGeometry(96, 96), groundMat);
-    ground.rotation.x = -Math.PI / 2;
+    if (TH.path) {
+      const t = canvasTexture(256, 256, (g, S) => {
+        g.fillStyle = TH.path;
+        g.fillRect(0, 0, S, S);
+        for (let i = 0; i < 260; i++) {
+          g.fillStyle = ["#ffffff22", "#00000018"][i % 2];
+          g.beginPath();
+          g.arc(rand(S), rand(S), rand(1, 2.6), 0, 7);
+          g.fill();
+        }
+      });
+      t.wrapS = t.wrapT = T3.RepeatWrapping;
+      t.repeat.set(0.5, 0.5);
+      owned.push(t);
+      uni.dirtMap.value = t;
+    }
+    const groundGeo = new T3.PlaneGeometry(96, 96, 96, 96);
+    groundGeo.rotateX(-Math.PI / 2);
+    if (hills.length) {
+      const gp = groundGeo.attributes.position;
+      for (let i = 0; i < gp.count; i++) gp.setY(i, heightAt(gp.getX(i), gp.getZ(i)));
+      groundGeo.computeVertexNormals();
+    }
+    const ground = new T3.Mesh(groundGeo, groundMat);
     ground.receiveShadow = true;
     ground.userData.keep = true;
     root.add(ground);
@@ -2241,22 +2718,24 @@ kbd { font-family: var(--body); font-weight: 800; font-size: 12px; background: #
       const a = rand(Math.PI * 2), d = rand(47, 80);
       tree(Math.cos(a) * d * 1.05, Math.sin(a) * d * 1.05, rand(1, 1.7), false);
     }
-    const mill = group(root, TH.mill[0], 0, TH.mill[1]);
-    add(mill, cylGeo(1.6, 2.8, 12, 12), 16773590, 0, 6, 0);
-    add(mill, coneGeo(2.2, 2.4, 12), C.coopRoof, 0, 13.2, 0);
-    const blades = group(mill, TH.mill[0] < 0 ? 2 : -2, 11, 1.2);
-    blades.rotation.y = TH.mill[0] < 0 ? 0.9 : -0.9;
-    for (let i = 0; i < 4; i++) {
-      const b = add(blades, rboxGeo(0.8, 7, 0.1, 0.04), C.trim, 0, 0, 0.3);
-      b.geometry = b.geometry.clone().translate(0, 3.8, 0);
-      b.rotation.z = i * Math.PI / 2;
-      b.userData.keep = true;
-    }
-    animated.push((t) => {
-      blades.children.forEach((b, i) => {
-        b.rotation.z = t * 0.5 + i * Math.PI / 2;
+    if (TH.mill) {
+      const mill = group(root, TH.mill[0], 0, TH.mill[1]);
+      add(mill, cylGeo(1.6, 2.8, 12, 12), 16773590, 0, 6, 0);
+      add(mill, coneGeo(2.2, 2.4, 12), C.coopRoof, 0, 13.2, 0);
+      const blades = group(mill, TH.mill[0] < 0 ? 2 : -2, 11, 1.2);
+      blades.rotation.y = TH.mill[0] < 0 ? 0.9 : -0.9;
+      for (let i = 0; i < 4; i++) {
+        const b = add(blades, rboxGeo(0.8, 7, 0.1, 0.04), C.trim, 0, 0, 0.3);
+        b.geometry = b.geometry.clone().translate(0, 3.8, 0);
+        b.rotation.z = i * Math.PI / 2;
+        b.userData.keep = true;
+      }
+      animated.push((t) => {
+        blades.children.forEach((b, i) => {
+          b.rotation.z = t * 0.5 + i * Math.PI / 2;
+        });
       });
-    });
+    }
     const clouds = group(root);
     for (let i = 0; i < 12; i++) {
       const c = group(clouds, rand(-220, 220), rand(55, 85), rand(-220, 220));
@@ -2317,6 +2796,9 @@ kbd { font-family: var(--body); font-weight: 800; font-size: 12px; background: #
       half: 40,
       slowZones,
       cluck: L.cluck,
+      heightAt,
+      slopeAt,
+      hills,
       // how much slower you move here (1 = normal): wading through the creek is slow
       slowAt(x, z) {
         for (const s of slowZones) if (x > s.x1 && x < s.x2 && z > s.z1 && z < s.z2) return s.f;
@@ -2357,6 +2839,7 @@ kbd { font-family: var(--body); font-weight: 800; font-size: 12px; background: #
     const half = world.half, N = half * 2;
     const blocked = new Uint8Array(N * N);
     const obstacles = world.boxes.filter((b) => b.y1 < 1.6 && b.y2 > 0.3);
+    const hAt = (x, z) => world.heightAt ? world.heightAt(x, z) : 0;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x = -half + i + 0.5, z = -half + j + 0.5;
       for (const b of obstacles) {
@@ -2366,7 +2849,17 @@ kbd { font-family: var(--body); font-weight: 800; font-size: 12px; background: #
         }
       }
     }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      if (blocked[j * N + i]) continue;
+      const x = -half + i + 0.5, z = -half + j + 0.5;
+      if (world.slopeAt && world.slopeAt(x, z) > 0.95) blocked[j * N + i] = 1;
+    }
     const slow = new Float32Array(N * N).fill(1);
+    if (world.heightAt) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const x = -half + i + 0.5, z = -half + j + 0.5;
+      const gx = hAt(x + 1, z) - hAt(x - 1, z), gz = hAt(x, z + 1) - hAt(x, z - 1);
+      slow[j * N + i] = 1 + Math.min(0.9, Math.hypot(gx, gz) * 0.7);
+    }
     for (const z of world.slowZones || []) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x = -half + i + 0.5, y = -half + j + 0.5;
       if (x > z.x1 && x < z.x2 && y > z.z1 && y < z.z2) slow[j * N + i] = 1 / z.f + 0.6;
@@ -3023,7 +3516,7 @@ kbd { font-family: var(--body); font-weight: 800; font-size: 12px; background: #
       this.vel.y -= MOVE.gravity * dt;
       const before = this.onGround;
       const px = this.pos.x, pz = this.pos.z;
-      this.onGround = moveAndCollide(this.pos, this.vel, dt, MOVE.radius, crouching ? MOVE.heightCrouch : MOVE.height, this.game.world.boxes);
+      this.onGround = moveAndCollide(this.pos, this.vel, dt, MOVE.radius, crouching ? MOVE.heightCrouch : MOVE.height, this.game.world.boxes, this.game.world);
       if (this.onGround) {
         const sp = this.speed2d();
         if (sp > MOVE.walk + 0.5) {

@@ -77,7 +77,7 @@ export class Actor {
     this.vel.y -= MOVE.gravity * dt;
     const before = this.onGround;
     const px = this.pos.x, pz = this.pos.z;
-    this.onGround = moveAndCollide(this.pos, this.vel, dt, MOVE.radius, crouching ? MOVE.heightCrouch : MOVE.height, this.game.world.boxes);
+    this.onGround = moveAndCollide(this.pos, this.vel, dt, MOVE.radius, crouching ? MOVE.heightCrouch : MOVE.height, this.game.world.boxes, this.game.world);
     if (this.onGround) {
       const sp = this.speed2d();
       if (sp > MOVE.walk + 0.5) {

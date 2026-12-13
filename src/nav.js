@@ -5,14 +5,27 @@ export function buildNav(world) {
   const half = world.half, N = half * 2;
   const blocked = new Uint8Array(N * N);
   const obstacles = world.boxes.filter((b) => b.y1 < 1.6 && b.y2 > 0.3);
+  const hAt = (x, z) => (world.heightAt ? world.heightAt(x, z) : 0);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = -half + i + 0.5, z = -half + j + 0.5;
     for (const b of obstacles) {
       if (x > b.x1 - R && x < b.x2 + R && z > b.z1 - R && z < b.z2 + R) { blocked[j * N + i] = 1; break; }
     }
   }
+  // a cliff is not a path: block cells whose ground is too steep to climb
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    if (blocked[j * N + i]) continue;
+    const x = -half + i + 0.5, z = -half + j + 0.5;
+    if (world.slopeAt && world.slopeAt(x, z) > 0.95) blocked[j * N + i] = 1;
+  }
   // some ground is slow to cross (the creek): paths through it cost more, so bridges are preferred
   const slow = new Float32Array(N * N).fill(1);
+  // walking up a slope costs more than walking on the flat
+  if (world.heightAt) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = -half + i + 0.5, z = -half + j + 0.5;
+    const gx = hAt(x + 1, z) - hAt(x - 1, z), gz = hAt(x, z + 1) - hAt(x, z - 1);
+    slow[j * N + i] = 1 + Math.min(0.9, Math.hypot(gx, gz) * 0.7);
+  }
   for (const z of world.slowZones || []) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = -half + i + 0.5, y = -half + j + 0.5;
     if (x > z.x1 && x < z.x2 && y > z.z1 && y < z.z2) slow[j * N + i] = 1 / z.f + 0.6;
